@@ -9,13 +9,23 @@
 
 body {
     font-family: face, sans-serif;
-    margin-top: 0;
     margin: 0;
     background-color: var(--page);
-    background-image: linear-gradient(var(--page-pattern-tint), var(--page-pattern-tint)), var(--page-pattern);
-    background-size: 100% 100%, 360px 650px;
-    background-repeat: repeat;
     color: var(--ink);
+    position: relative;
+}
+
+body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background-image: url("https://camo.githubusercontent.com/96736bcc45874de046457eb96887be74e19426577fe7c0f8686f685fc2598b5d/68747470733a2f2f7765622e77686174736170702e636f6d2f696d672f62672d636861742d74696c652d6461726b5f61346265353132653731393562366237333364393131306234303866303735642e706e67");
+    background-position: center;
+    background-size: 560px;
+    background-repeat: repeat;
+    opacity: 0.15;
+    pointer-events: none;
+    z-index: -1;
 }
 
 @media (hover: hover) and (pointer: fine) {
