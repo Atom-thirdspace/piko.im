@@ -8,7 +8,7 @@
 {% endblock head %}
 
 {% block content %}
-<main>
+<main class="landing">
     <a data-aos="fade-in" id="log" href="{{ url_for('auth.login_page') }}">
         <img id="login" src="https://cdn.hackclub.com/01a0a001-634a-7f66-b2e9-3716df2d76b5/Untitled%20design%20(56).avif" alt="">
         <p id="textl">Login</p>
@@ -26,6 +26,7 @@
 </header>
 
 <div class="hero">
+<div class="hero-inner">
 <section id="section2" aria-label="DSA learning gallery">
   <div id="companies">
     <div class="track">
@@ -145,7 +146,7 @@
 
     <h1>
         <span data-aos="fade-up" data-aos-delay="200" class="highlight3">
-            Finally, DSA
+            Finally, <span class="dsa-arcade">DSA</span>
         </span>
     </h1>
     <h1 data-aos="fade-up" data-aos-delay="400" class="highlight1 line2">
@@ -184,6 +185,7 @@
 
     <span class="highlight4">.</span>
 </h1>
+    </div>
 </div>
 </main>
 <section class="section-2">
@@ -202,7 +204,8 @@
                      C 700 8, 860 10, 995 17"></path>
         </svg>
 
-  <img data-aos="" data-aos-delay="0" class="imf" src="https://user-cdn.hackclub-assets.com/01a151a4-e5bd-77c5-b95d-8b6e576d0b4d/4-frame-original-design-transparent.png" alt="">
+  <img data-aos="" data-aos-delay="0" class="imf" src="https://cdn.hackclub.com/01a27959-02e9-7c83-8580-d086fcf6a754/main.avif" alt="">
+  <img class="imf-overlay" src="https://cdn.hackclub.com/01a27961-1e9b-72b7-b1b6-b88bc63cdaea/main.avif" alt="" aria-hidden="true">
   <div class="logo-marquee" data-aos="fade-left" >
         <div class="logo-marquee__track">
 
@@ -317,6 +320,39 @@
     }, { threshold: 0.45 });
 
     landJobsObserver.observe(landJobsLine);
+  }
+
+  // Differential scroll feel: the page itself scrolls normally, but
+  // the hero content parallaxes downwards as you scroll so it moves
+  // up the viewport at ~60% speed (feels slow), while section 2
+  // scrolls at normal speed and slides over the hero (it overlaps
+  // the hero's bottom edge and stacks above it in CSS).
+  const heroInner = document.querySelector(".hero-inner");
+  if (heroInner && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    let heroTicking = false;
+    const updateHeroParallax = () => {
+      heroTicking = false;
+      const shift = Math.min(window.scrollY * 0.4, window.innerHeight * 0.45);
+      heroInner.style.transform = `translate3d(0, ${shift}px, 0)`;
+    };
+    window.addEventListener("scroll", () => {
+      if (!heroTicking) {
+        heroTicking = true;
+        requestAnimationFrame(updateHeroParallax);
+      }
+    }, { passive: true });
+    window.addEventListener("scrollend", updateHeroParallax);
+    updateHeroParallax();
+  }
+
+  const landingHeader = document.querySelector(".landing-header");
+  if (landingHeader) {
+    const syncHeaderBackground = () => {
+      landingHeader.classList.toggle("is-scrolled", window.scrollY > 40);
+    };
+    syncHeaderBackground();
+    window.addEventListener("scroll", syncHeaderBackground, { passive: true });
+    window.addEventListener("scrollend", syncHeaderBackground);
   }
 
   AOS.init({

@@ -6,7 +6,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    z-index: 400;
+    z-index: 10000;
 
 }
 
@@ -33,6 +33,234 @@ body {
     top: 12vh;
     color: white;
     /* border-bottom: 1px solid black; */
+}
+
+/* EXPERIMENT (light mode only): dark photo background on the landing page.
+   Scoped to html[data-theme="light"] + main.landing so no other page and
+   not dark mode is affected. The photo replaces the global body pattern,
+   so the app.css body::before overlay is switched off here, and landing
+   text colours flip to light for legibility on the photo. */
+html[data-theme="light"]:has(main.landing) {
+    background-color: #14101d;
+}
+html[data-theme="light"]:has(main.landing) body {
+    background-color: #14101d;
+    background-image: url("https://i.pinimg.com/736x/b3/db/0d/b3db0de6a9885191376bdaa27c732539.jpg");
+    /* Repeatable tile: show it at native size instead of stretching
+       the 736px source cover-style (which made it blurry). */
+    background-size: 480px auto;
+    background-position: center;
+    background-attachment: fixed;
+    background-repeat: repeat;
+    color: #ffffff;
+}
+html[data-theme="light"]:has(main.landing) body::before {
+    display: none; /* no app.css pattern overlay over the photo */
+}
+html[data-theme="light"]:has(main.landing) .highlight,
+html[data-theme="light"]:has(main.landing) .highlight3,
+html[data-theme="light"]:has(main.landing) .highlight4,
+html[data-theme="light"]:has(main.landing) .landing-header a {
+    color: #ffffff;
+}
+/* Liquid-glass hover for the nav links, matching the glass header
+   pill above: a frosted pill springs in behind the link with a light
+   sweep across it, the link lifts slightly and glows, and presses
+   down on click. No gold underline. */
+html[data-theme="light"]:has(main.landing) .landing-header a {
+    transition: transform .35s cubic-bezier(.34, 1.56, .64, 1),
+                text-shadow .25s ease;
+}
+html[data-theme="light"]:has(main.landing) .landing-header a::before {
+    content: "";
+    position: absolute;
+    inset: -8px -14px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, .08));
+    -webkit-backdrop-filter: blur(6px) saturate(1.4);
+    backdrop-filter: blur(6px) saturate(1.4);
+    border: 1px solid rgba(255, 255, 255, .25);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 4px 14px rgba(0, 0, 0, .18);
+    z-index: -1; /* pill stays behind the link text */
+    opacity: 0;
+    transform: scale(.92);
+    pointer-events: none;
+    transition: opacity .25s ease,
+                transform .35s cubic-bezier(.34, 1.56, .64, 1);
+}
+html[data-theme="light"]:has(main.landing) .landing-header a:hover {
+    transform: translateY(-1px) scale(1.04);
+    text-shadow: 0 0 12px rgba(255, 255, 255, .45);
+}
+html[data-theme="light"]:has(main.landing) .landing-header a:hover::before {
+    opacity: 1;
+    transform: scale(1);
+}
+html[data-theme="light"]:has(main.landing) .landing-header a:active {
+    transform: translateY(0) scale(.97);
+    transition-duration: .12s;
+}
+/* Light sweep across the hover pill (replaces the old underline). */
+html[data-theme="light"]:has(main.landing) .landing-header a::after {
+    inset: -8px -14px;
+    width: auto;
+    height: auto;
+    border-radius: 999px;
+    background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, .35) 50%, transparent 70%);
+    background-size: 250% 100%;
+    background-position: 120% 0;
+    z-index: -1; /* shine stays behind the link text */
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s ease, background-position .6s ease;
+}
+html[data-theme="light"]:has(main.landing) .landing-header a:hover::after {
+    width: auto;
+    opacity: 1;
+    background-position: -20% 0;
+}
+/* Header background pill, faded in by .is-scrolled once the page is
+   scrolled a bit (see templates/index.html): keeps the white nav links
+   readable over the light section-2 background. Transparent at the
+   top of the page, where the links sit on the dark hero photo. */
+html[data-theme="light"]:has(main.landing) .landing-header::before {
+    content: "";
+    position: absolute;
+    inset: -12px -18px;
+    border-radius: 999px;
+    background: rgba(20, 16, 29, .55);
+    -webkit-backdrop-filter: blur(10px) saturate(1.2);
+    backdrop-filter: blur(10px) saturate(1.2);
+    border: 1px solid rgba(255, 255, 255, .14);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, .35);
+    opacity: 0;
+    z-index: -1;
+    pointer-events: none;
+    transition: opacity .35s ease;
+}
+html[data-theme="light"]:has(main.landing) .landing-header.is-scrolled::before {
+    opacity: 1;
+}
+html[data-theme="light"]:has(main.landing) .logo-marquee__group img {
+    /* Dark logos for the light section-2 parchment: darken the sepia
+       marks uniformly (preserving the tonal variation inside each
+       mark) instead of flattening them to silhouettes. */
+    filter: brightness(.45) contrast(1.18) drop-shadow(0 1px 2px rgba(42, 26, 16, .25));
+    opacity: 1;
+    transition: filter .2s ease, transform .2s ease;
+}
+html[data-theme="light"]:has(main.landing) .logo-marquee__group img:hover {
+    filter: brightness(.62) contrast(1.1) drop-shadow(0 2px 4px rgba(42, 26, 16, .3));
+    transform: scale(1.08);
+}
+/* Section-2 sits on the new opaque light main.avif frame, so its headings
+   go dark ink (and the gold pencil line deepens) for legibility. */
+html[data-theme="light"]:has(main.landing) .h11,
+html[data-theme="light"]:has(main.landing) .h12 {
+    z-index: 3; /* above the hero-photo continuation strip */
+    color: var(--ink);
+    /* Light halo so the dark headings stay readable where the hero-photo
+       bleed (below) crosses behind their top half. */
+    text-shadow: 0 0 3px rgba(255, 253, 240, .95), 0 0 10px rgba(255, 253, 240, .75);
+}
+html[data-theme="light"]:has(main.landing) .ght {
+    z-index: 3; /* above the hero-photo continuation strip */
+}
+html[data-theme="light"]:has(main.landing) .ght path {
+    stroke: #c47f17;
+}
+/* The opaque main.avif covered the marquee (was -2); lift the company
+   logos above it and above the hero-photo continuation strip. */
+html[data-theme="light"]:has(main.landing) .logo-marquee {
+    z-index: 4;
+}
+/* Section-2 background image sits above the section-1 (hero) photo
+   continuation strip (z-index: -1) and covers it opaquely wherever
+   the section-2 background image extends. */
+html[data-theme="light"]:has(main.landing) .imf {
+    z-index: 1;
+    /* Elevation shadow on the section-2 background's top and bottom
+       edges, so the section reads as floating well above the hero
+       (and the page below it) as it slides over. The image is an
+       opaque rectangle, so drop-shadow follows its top/bottom edges. */
+    filter: drop-shadow(0 -18px 34px rgba(12, 7, 3, .65))
+            drop-shadow(0 -6px 10px rgba(12, 7, 3, .5))
+            drop-shadow(0 18px 36px rgba(12, 7, 3, .55));
+}
+/* Differential scroll stacking: only the hero's inner content
+   parallaxes (see templates/index.html); the strip/background stay
+   put. Section 2 overlaps the hero's bottom edge and stacks above
+   it, so on scroll it slides over the slower-moving hero at normal
+   page speed. */
+html[data-theme="light"]:has(main.landing) .hero-inner {
+    position: absolute;
+    inset: 0;
+    will-change: transform;
+}
+html[data-theme="light"]:has(main.landing) .section-2 {
+    margin-top: 10vh;
+    z-index: 2;
+}
+/* Overlay artwork on top of the section-2 image: same box as .imf,
+   highest z-index in the section, clicks pass through it. */
+html[data-theme="light"]:has(main.landing) .imf-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    z-index: 9999;
+    pointer-events: none;
+}
+/* Piko logo shadow: a darker shade of the photo background (#181c2c vs the
+   slate ~#3d4056 behind it), stronger than the company logos' halo. */
+html[data-theme="light"]:has(main.landing) #logo {
+    filter: drop-shadow(0 0 8px rgba(24, 28, 44, .75))
+            drop-shadow(0 0 20px rgba(24, 28, 44, .55));
+}
+/* Gallery top/bottom fades: same tones as the photo behind them
+   (sampled from the rendered page), instead of the cream page colour. */
+html[data-theme="light"]:has(main.landing) #section2::before {
+    background: linear-gradient(#454b63, rgba(69, 75, 99, 0));
+}
+html[data-theme="light"]:has(main.landing) #section2::after {
+    background: linear-gradient(rgba(65, 73, 98, 0), #414962);
+}
+/* Hero gallery extends a little past the hero's bottom edge and runs
+   behind the section-2 background (.imf, z-index: 1), so its tiles
+   disappear into the section-2 background instead of ending at the
+   hero's bottom edge. */
+html[data-theme="light"]:has(main.landing) #section2 {
+    height: calc(100% + 10vh);
+    z-index: 0;
+}
+/* Section-1 (hero) photo continues down through all of section-2
+   (100vh + the 0.5vh gap to section-2's top) behind the section-2
+   artwork, fading out only at the very bottom of section-2. Its
+   z-index (-1) is below the section-2 background (.imf, z-index: 1)
+   and every section-2 component image, so the section-2 background
+   covers it wherever that background extends; the hero photo only
+   shows above section-2's top edge and below where the section-2
+   background image ends (taller viewports). */
+html[data-theme="light"]:has(main.landing) .hero::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 0;
+    width: 100%;
+    height: 100.5vh;
+    z-index: -1;
+    background-image: url("https://i.pinimg.com/736x/b3/db/0d/b3db0de6a9885191376bdaa27c732539.jpg");
+    background-size: 480px auto;
+    /* Same size/position as the body hero background above: with fixed
+       attachment both tiles are positioned against the viewport, so
+       identical position values keep their phases aligned and the
+       repeat continues across the join with no break. */
+    background-position: center;
+    background-attachment: fixed;
+    background-repeat: repeat;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(to bottom, black 88%, transparent 100%);
+    mask-image: linear-gradient(to bottom, black 88%, transparent 100%);
 }
 
 
@@ -70,6 +298,15 @@ body {
     color: black;
 }
 
+/* "DSA" in the hero headline, set in the Arcade Classic font. */
+.dsa-arcade {
+    font-family: "Arcade Classic", "face", sans-serif;
+    /* Arcade Classic's glyphs run small, so scale DSA up to match
+       the cap height of the surrounding headline text. */
+    font-size: 1.35em;
+    letter-spacing: .04em;
+}
+
 .highlight4 {
     color: black;
     animation: blink 1.5s ease-in-out infinite,
@@ -86,6 +323,12 @@ h2::selection{
 @font-face {
     font-family: face;
     src: url("https://cdn.hackclub.com/01a09f6d-388e-7b00-bc97-f496aba42ac6/safiro-medium-webfont%20(2).ttf");
+}
+
+@font-face {
+    font-family: "Arcade Classic";
+    src: url("fonts/arcade-classic.ttf") format("truetype");
+    font-display: swap;
 }
 
 @keyframes blink {
@@ -135,7 +378,7 @@ br{
     text-decoration: none;
     color: inherit;
     border-radius: 60px;
-    z-index: 10;
+    z-index: 10000; /* same as .landing-header */
 }
 #textl {
     position: absolute;
