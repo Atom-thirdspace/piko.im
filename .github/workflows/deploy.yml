@@ -15,10 +15,19 @@ jobs:
         with:
           host: 100.50.175.97
           username: ubuntu
+          fingerprint: SHA256:/fpVSclR7xH8ARWofQpIqbDKNQuYoMYeWl3s2XKaJTs
           key: ${{ secrets.EC2_SSH_KEY }}
           passphrase: ${{ secrets.EC2_SSH_PASSPHRASE }}
           script: |
+            set -eu
             cd /home/ubuntu/piko.im
-            git pull origin main
-            sudo systemctl restart piko
-            sudo systemctl restart piko-judge
+            exec 9>.git/piko-deploy.lock
+            flock -w 60 9
+            test "$(git branch --show-current)" = main
+            test -z "$(git status --porcelain)"
+            git pull --ff-only https://github.com/piko-im/piko.im main
+            sudo -n systemctl restart piko.service
+            curl --fail --silent --show-error --max-time 5 --retry 5 --retry-connrefused --retry-delay 1 --resolve piko.im:443:127.0.0.1 https://piko.im/healthz
+            if [ "$(systemctl show -p LoadState --value piko-judge.service)" = loaded ]; then
+              sudo -n systemctl restart piko-judge.service
+            fi
