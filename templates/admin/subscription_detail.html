@@ -39,7 +39,7 @@
     </td></tr>
     <tr><th>Canceled</th><td>{{ sub.canceled_at or '—' }}</td></tr>
     <tr><th>Ends</th><td>{{ sub.ends_at or '—' }}</td></tr>
-    <tr><th>Provider id</th><td><code>{{ sub.polar_subscription_id }}</code></td></tr>
+    <tr><th>Payment reference</th><td><code>{{ sub.polar_subscription_id }}</code></td></tr>
     <tr><th>Last event</th><td>{{ sub.event_at or '—' }}</td></tr>
   </table>
 
@@ -57,24 +57,11 @@
       </form>
     </div>
   {% else %}
-    <h2>At the provider</h2>
-    {% if remote_error %}
-      <p class="admin-warn">Could not read it: {{ remote_error }}</p>
-    {% elif remote %}
-      <p class="admin-hint">
-        Provider says <b>{{ remote.status }}</b>, cancel_at_period_end
-        <b>{{ remote.cancel_at_period_end }}</b>.
-        {% if remote.status != sub.status %}
-          That disagrees with our row &mdash; sync it.
-        {% endif %}
-      </p>
-    {% endif %}
-
-    <form class="admin-inline" method="post"
-          action="{{ url_for('admin.subscription_sync', sub_id=sub.id) }}">
-      {{ csrf_field() }}
-      <button class="admin-btn" type="submit">Sync from provider</button>
-    </form>
+    <h2>Payment</h2>
+    <p class="admin-hint">
+      One-time Razorpay payment - there is no provider-side subscription to
+      sync or cancel.
+    </p>
 
     {% if sub.status in ('active', 'trialing') %}
       {% if sub.cancel_at_period_end %}

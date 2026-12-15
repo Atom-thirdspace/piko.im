@@ -29,15 +29,9 @@
           Your subscription ends on
           {{ state.renews_at.strftime('%d %b %Y') if state.renews_at }}.
         {% elif state.renews_at %}
-          Renews {{ state.renews_at.strftime('%d %b %Y') }}.
+          Pro runs until {{ state.renews_at.strftime('%d %b %Y') }}.
         {% endif %}
       </p>
-      {% if state.manageable %}
-        <form method="post" action="{{ url_for('billing.portal') }}">
-          {{ csrf_field() }}
-          <button type="submit" class="btn">Manage billing</button>
-        </form>
-      {% endif %}
     </section>
   {% endif %}
 
@@ -71,45 +65,17 @@
                 first, then license it here.
               </p>
             {% else %}
-              <form method="post"
-                    action="{{ url_for('billing.checkout', plan=plan.key) }}">
-                {{ csrf_field() }}
-                <p class="price-seats">
-                  <label>Team<br>
-                    <select name="team_id">
-                      {% for t in my_teams %}
-                        <option value="{{ t.id }}">
-                          {{ t.name }} ({{ t.members|length }} members)
-                        </option>
-                      {% endfor %}
-                    </select>
-                  </label>
-                </p>
-                <p class="price-seats">
-                  <label>Seats
-                    <input type="number" name="seats" value="{{ plan.min_seats }}"
-                           min="{{ plan.min_seats }}" max="{{ plan.max_seats }}">
-                  </label>
-                </p>
-                <button type="submit" class="btn btn-primary">Buy seats</button>
-              </form>
+              <p class="price-note">
+                Team licences are not sold online right now - contact us and
+                we will set yours up manually.
+              </p>
             {% endif %}
 
           {% elif plan.seats %}
             {#- A teacher may already be Pro personally and still need seats,
                 so the classroom card is never blocked by state.pro. -#}
-            <form method="post"
-                  action="{{ url_for('billing.checkout', plan=plan.key) }}">
-              {{ csrf_field() }}
-              <p class="price-seats">
-                <label>Seats
-                  <input type="number" name="seats" value="{{ plan.min_seats }}"
-                         min="{{ plan.min_seats }}" max="{{ plan.max_seats }}">
-                </label>
-              </p>
-              <button type="submit" class="btn btn-primary">Buy seats</button>
-            </form>
             <p class="price-note">
+              Paid classroom seats are not sold online right now.
               Teaching somewhere that cannot pay?
               <a href="{{ url_for('classroom.index') }}">Free academic licences</a>
               exist.
@@ -127,22 +93,22 @@
             <p class="price-note">You are already on Pro.</p>
 
           {% else %}
-            <form method="post"
-                  action="{{ url_for('billing.checkout', plan=plan.key) }}">
-              {{ csrf_field() }}
-              <button type="submit" class="btn btn-primary">
-                Subscribe {{ plan.cadence }}
+            {% if razorpay_key_id and plan.price_minor %}
+              <button type="button" class="btn razorpay-pay"
+                      data-plan="{{ plan.key }}">
+                Pay with Razorpay
               </button>
-            </form>
+              <p class="razorpay-status" role="status" hidden></p>
+            {% endif %}
           {% endif %}
         </section>
       {% endfor %}
     </div>
 
     <p data-aos="fade" data-aos-delay="200" class="price-fine">
-      Payments are handled by Polar, who act as the merchant of record and
-      charge any sales tax or VAT due. Cancel any time from the billing
-      portal - you keep Pro until the period you have paid for runs out.
+      Payments are handled by Razorpay. Pro is a one-time payment for the
+      period shown - it does not auto-renew, and you keep Pro until that
+      period runs out.
     </p>
 
     <h2 data-aos="fade" data-aos-delay="400" >Compare the cost</h2>
@@ -171,6 +137,7 @@
 {% endblock content %}
 
 {% block js %}
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
 <script>
   const galleryTrack = document.querySelector("#companies .track");
@@ -219,6 +186,81 @@
 
     landJobsObserver.observe(landJobsLine);
   }
+
+  // Razorpay Standard Checkout: create an order server-side, open the
+  // modal, then verify the signature server-side before calling it paid.
+  const razorpayCsrfToken = "{{ csrf_token() }}";
+  document.querySelectorAll(".razorpay-pay").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const status = button.parentElement.querySelector(".razorpay-status");
+      const show = (message) => {
+        if (status) { status.hidden = false; status.textContent = message; }
+      };
+      button.disabled = true;
+      show("Opening Razorpay checkout...");
+      try {
+        const orderResponse = await fetch("{{ url_for('billing.razorpay_create_order') }}", {
+          method: "POST",
+          headers: { "Content-Type": "application/json",
+                     "X-CSRF-Token": razorpayCsrfToken },
+          body: JSON.stringify({ plan: button.dataset.plan })
+        });
+        const order = await orderResponse.json();
+        if (!orderResponse.ok) {
+          throw new Error(order.error || "Could not start the payment.");
+        }
+        const checkout = new Razorpay({
+          key: order.key_id,
+          amount: order.amount,
+          currency: order.currency,
+          order_id: order.order_id,
+          name: "Piko",
+          description: "Piko Pro - " + button.dataset.plan,
+          theme: { color: "#77431d" },
+          handler: async (response) => {
+            try {
+              const verifyResponse = await fetch("{{ url_for('billing.razorpay_verify_payment') }}", {
+                method: "POST",
+                headers: { "Content-Type": "application/json",
+                           "X-CSRF-Token": razorpayCsrfToken },
+                body: JSON.stringify({
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
+                  plan: button.dataset.plan
+                })
+              });
+              const result = await verifyResponse.json();
+              if (!verifyResponse.ok || !result.success) {
+                throw new Error(result.error || "Payment verification failed.");
+              }
+              show("Payment verified. Welcome to Pro!");
+              window.location.href = "{{ url_for('billing.success') }}";
+            } catch (error) {
+              show(error.message || "Payment verification failed.");
+              button.disabled = false;
+            }
+          },
+          modal: {
+            ondismiss: () => {
+              show("Payment cancelled.");
+              button.disabled = false;
+            }
+          }
+        });
+        checkout.on("payment.failed", (response) => {
+          const description = response && response.error &&
+                              response.error.description;
+          show(description || "Payment failed. Please try again.");
+          button.disabled = false;
+        });
+        checkout.open();
+      } catch (error) {
+        show(error.message || "Something went wrong. Please try again.");
+        button.disabled = false;
+      }
+    });
+  });
 
   AOS.init({
     once: true

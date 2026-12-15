@@ -22,6 +22,7 @@ pyasn1_modules==0.4.2
 pycparser==3.0
 pyOpenSSL==26.4.0
 python-dotenv==1.2.3
+razorpay==2.0.1
 requests==2.34.2
 resend==2.42.0
 SQLAlchemy==2.0.52

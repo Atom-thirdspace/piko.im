@@ -75,17 +75,9 @@
     {% elif state.pro %}
       <p class="billing-row">
         <span class="pill pill-done">Pro</span>
-        <span>Payment, invoices and cancellation are handled by Polar.</span>
+        <span>{% if state.subscription and state.subscription.source == 'manual' %}Granted directly by the Piko team.{% else %}Paid via Razorpay.{% endif %}
+        {% if state.renews_at %}Runs until {{ state.renews_at.strftime('%d %b %Y') }}.{% endif %}</span>
       </p>
-      {% if state.manageable %}
-        <form method="post" action="{{ url_for('billing.portal') }}">
-          {{ csrf_field() }}
-          <button type="submit">Manage billing</button>
-        </form>
-      {% else %}
-        <p class="auth-hint">This was granted directly, so there is no billing
-           portal for it.</p>
-      {% endif %}
 
     {% else %}
       <p>You are on the free plan.</p>

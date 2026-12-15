@@ -18,16 +18,16 @@
       <a class="btn" href="{{ url_for('billing.pricing') }}">Manage billing</a>
     </p>
   {% else %}
-    {#- The webhook usually lands before this page does, but not always, and
-        nothing here grants access - so never claim it is active on the
-        strength of the redirect alone. -#}
+    {#- Verification grants Pro before this redirect, so state.pro should
+        already be true; if it is not, something went wrong - say so plainly
+        instead of claiming activation is on its way. -#}
     <p class="learn-lede">
-      Your payment went through and we are activating your account. This
-      normally takes a few seconds.
+      Your payment was verified, but Pro is not showing on your account yet.
+      Reload in a moment - if it is still missing, contact us with your
+      payment id and we will sort it out.
     </p>
     <p class="price-fine">
-      Nothing more for you to do - the confirmation comes from the payment
-      provider, not from this page. Reload in a moment.
+      Nothing more to pay. Reloading this page re-checks your account.
     </p>
     <p>
       <a class="btn btn-primary" href="{{ url_for('billing.success') }}">Reload</a>

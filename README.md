@@ -65,7 +65,7 @@ This project also helped us understand how good python is for making backend and
 - NeonDB
 - Hack Club, Google, Github and Discord OAuth
 - Resend Emails
-- Polar Payment gateway
+- Razorpay Payment gateway
 - Openai v2 LLM compatable API (<a target="_blank" href="https://ai.hackclub.com">Hack Club AI</a>)
 - AWS EC2
 - Vanilla CSS and JS
@@ -100,8 +100,8 @@ python app.py or Flask run #depends on your OS
 4) Once the server is up, go tp 127.0.0.1:5000
 
 
-## For Polar Setup
-<p>Currently we are using polar sandbox for the payments, and they are not implemented completely, you can get your sandbox credentials from https://sandbox.polar.sh and setup your environment in developer mode for contributions.</p>
+## For Razorpay Setup
+<p>Payments use Razorpay Standard Checkout. Put your dashboard keys in `.env` as `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` (test keys start with `rzp_test_`). Orders are created server-side and a payment only grants Pro after its signature is verified server-side.</p>
 
 ---
 

@@ -35,8 +35,6 @@ from .webauthn_keys import begin_authentication, finish_authentication
 from .authors.invites import MAX_TTL_DAYS, create_invite, revoke
 from .billing import service as billing_service
 from .billing import stats as billing_stats
-from .billing.client import (BillingError, cancel_subscription,
-                             get_subscription, revoke_subscription)
 from .mailer import send_author_invite_email
 from .models import (DRAFT, PUBLISHED, REVIEW, SUB_GRANTING, VERIFY_MONTHS,
                      AuthorInvite, AuthorInviteUse, Classroom,
@@ -1379,37 +1377,34 @@ def subscriptions():
 @admin_required
 def subscription_detail(sub_id):
     row = _get_or_404(Subscription, sub_id)
-    remote, remote_error = None, None
-    if not row.is_manual:
-        try:
-            remote = get_subscription(row.polar_subscription_id)
-        except BillingError as exc:
-            # A provider outage must not take this page down with it.
-            remote_error = str(exc)
+    remote, remote_error = None, None   # One-time Razorpay payments; nothing to re-pull.
     return render_template("admin/subscription_detail.html", sub=row,
                            remote=remote, remote_error=remote_error,
                            monthly=billing_stats.monthly_cents(row) / 100.0)
 
 
-def _sub_action(sub_id, fn, verb):
-    """Shared body for cancel / uncancel / revoke."""
+def _sub_action(sub_id, verb):
+    """Shared body for cancel / uncancel / revoke.
+
+    Razorpay payments are one-time, so there is no provider-side
+    subscription to change - only our local row.
+    """
     row = _get_or_404(Subscription, sub_id)
     if row.is_manual:
         flash("That is a complimentary grant - withdraw it instead.", "error")
         return redirect(url_for("admin.subscription_detail", sub_id=sub_id))
 
-    try:
-        data = fn(row.polar_subscription_id)
-    except BillingError as exc:
-        current_app.logger.warning("polar %s failed for sub %s: %s",
-                                   verb, sub_id, exc)
-        flash("The payment provider refused that. Nothing changed.", "error")
-        return redirect(url_for("admin.subscription_detail", sub_id=sub_id))
-
-    # Write the response back through the same path a webhook uses, so the row
-    # is right immediately rather than whenever the webhook turns up.
-    billing_service.apply_subscription(data, "subscription." + verb,
-                                       event_at=_utcnow())
+    now = _utcnow()
+    if verb == "canceled":
+        row.cancel_at_period_end = True
+    elif verb == "uncanceled":
+        row.cancel_at_period_end = False
+    elif verb == "revoked":
+        row.status = "canceled"
+        row.canceled_at = now
+        row.ends_at = now
+    row.event_at = now
+    db.session.commit()
     log_action("subscription_" + verb, row.id, row.polar_subscription_id)
     flash("Done.", "success")
     return redirect(url_for("admin.subscription_detail", sub_id=sub_id))
@@ -1418,41 +1413,19 @@ def _sub_action(sub_id, fn, verb):
 @admin_bp.route("/subscriptions/<int:sub_id>/cancel", methods=["POST"])
 @admin_required
 def subscription_cancel(sub_id):
-    return _sub_action(sub_id, lambda pid: cancel_subscription(pid, True),
-                       "canceled")
+    return _sub_action(sub_id, "canceled")
 
 
 @admin_bp.route("/subscriptions/<int:sub_id>/uncancel", methods=["POST"])
 @admin_required
 def subscription_uncancel(sub_id):
-    return _sub_action(sub_id, lambda pid: cancel_subscription(pid, False),
-                       "uncanceled")
+    return _sub_action(sub_id, "uncanceled")
 
 
 @admin_bp.route("/subscriptions/<int:sub_id>/revoke", methods=["POST"])
 @admin_required
 def subscription_revoke(sub_id):
-    return _sub_action(sub_id, revoke_subscription, "revoked")
-
-
-@admin_bp.route("/subscriptions/<int:sub_id>/sync", methods=["POST"])
-@admin_required
-def subscription_sync(sub_id):
-    """Re-pull from Polar. The fix when a webhook was missed or mishandled."""
-    row = _get_or_404(Subscription, sub_id)
-    if row.is_manual:
-        abort(404)
-    try:
-        data = get_subscription(row.polar_subscription_id)
-    except BillingError:
-        flash("Could not read that subscription from the provider.", "error")
-        return redirect(url_for("admin.subscription_detail", sub_id=sub_id))
-
-    billing_service.apply_subscription(data, "subscription.updated",
-                                       event_at=_utcnow())
-    log_action("subscription_sync", row.id, row.polar_subscription_id)
-    flash("Synced from the provider.", "success")
-    return redirect(url_for("admin.subscription_detail", sub_id=sub_id))
+    return _sub_action(sub_id, "revoked")
 
 
 @admin_bp.route("/subscriptions/grant", methods=["POST"])

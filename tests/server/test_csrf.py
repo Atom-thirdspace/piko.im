@@ -16,6 +16,9 @@ def test_post_with_the_token_passes_the_guard(client):
     assert resp.status_code not in (400, 403)
 
 
-def test_webhooks_are_exempt(client):
-    resp = client.post("/webhooks/polar", data=b"{}")
-    assert resp.status_code == 403        
+def test_razorpay_api_is_not_csrf_exempt(client):
+    # The Razorpay endpoints run in the signed-in user's browser, so they
+    # carry the session CSRF token like every other POST - a tokenless
+    # request must be refused by the guard, not reach the view.
+    resp = client.post("/api/create-order", json={})
+    assert resp.status_code in (400, 403)

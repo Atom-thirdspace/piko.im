@@ -1,18 +1,23 @@
-import json
-import os
+import time
 from functools import wraps
-from flask import (Blueprint, abort, current_app, flash, redirect,
+from flask import (Blueprint, current_app, flash, jsonify, redirect,
                    render_template, request, url_for)
-from ..csrf import exempt
-from ..models import (Team, _utcnow, db, is_verified_student,
-                      owned_teams)
+from razorpay.errors import BadRequestError, GatewayError, ServerError
+from ..models import is_verified_student, owned_teams
 from ..session import current_user, login_required
 from . import service
-from .client import BillingError, create_checkout, create_portal_session
-from .plans import PERKS, PLANS, available, is_configured, product_id
-from .webhooks import WebhookError, verify
+from .plans import PERKS, PLANS
+from .razorpay import (RazorpayNotConfigured,
+                       create_order as razorpay_create,
+                       fetch_order as razorpay_fetch_order,
+                       fetch_payment as razorpay_fetch_payment,
+                       is_configured as razorpay_is_configured,
+                       key_id as razorpay_key_id, verify_signature)
 
-billing_bp = Blueprint("billing",__name__)
+billing_bp = Blueprint("billing", __name__)
+
+RAZORPAY_ERRORS = (BadRequestError, GatewayError, ServerError)
+
 
 def pro_required(view):
     @wraps(view)
@@ -26,13 +31,18 @@ def pro_required(view):
         return view(*args, **kwargs)
     return wrapped
 
+
 @billing_bp.route("/pricing/")
 def pricing():
     user = current_user()
     state = service.subscription_state(user) if user else {"pro": False}
-    return render_template("billing/pricing.html", plans=available(),
+    configured = razorpay_is_configured()
+    plans = [dict(p) for p in PLANS.values()] if configured else []
+    return render_template("billing/pricing.html", plans=plans,
                            perks=PERKS, state=state,
-                           configured=is_configured(),
+                           configured=configured,
+                           razorpay_key_id=(razorpay_key_id()
+                                            if configured else ""),
                            my_teams=owned_teams(user) if user else [],
                            student=is_verified_student(user) if user else False)
 
@@ -42,105 +52,135 @@ def tell_boss():
     return render_template("billing/tell-boss.html")
 
 
-@billing_bp.route("/billing/checkout/<plan>", methods=["POST"])
-@login_required
-def checkout(plan):
-    pid = product_id(plan)
-    if pid is None:
-        abort(404)
-
+@billing_bp.route("/api/create-order", methods=["POST"])
+def razorpay_create_order():
     user = current_user()
-    spec = PLANS.get(plan) or {}
-    meta = {"plan": plan}
+    if user is None:
+        return jsonify(error="Please sign in to continue."), 401
 
-    # Checked here and not only in the template: this form posts to a URL
-    # anyone can type, so the discount has to be enforced server-side.
-    if spec.get("requires") == "student" and not is_verified_student(user):
-        flash("Verify your academic email before taking the student price.",
-              "error")
-        return redirect(url_for("students.index"))
-
-    seats = None
-    if spec.get("seats"):
+    data = request.get_json(silent=True) or {}
+    plan_key = data.get("plan")
+    if plan_key:
+        spec = PLANS.get(plan_key) or {}
+        if not spec.get("price_minor"):
+            return jsonify(error="Unknown plan."), 400
+        # Checked here and not only in the template: this endpoint can be
+        # called directly, so the discount has to be enforced server-side.
+        if spec.get("requires") == "student" \
+                and not is_verified_student(user):
+            return (jsonify(error="Verify your academic email before "
+                                   "taking the student price."), 400)
+        amount = int(spec["price_minor"])
+        currency = (spec.get("currency") or "USD").upper()
+    else:
         try:
-            seats = int(request.form.get("seats") or spec["min_seats"])
+            amount = int(data.get("amount"))
         except (TypeError, ValueError):
-            seats = spec["min_seats"]
-        seats = max(spec["min_seats"], min(seats, spec["max_seats"]))
+            return jsonify(error="A valid amount is required."), 400
+        currency = str(data.get("currency") or "INR").upper()
+        if len(currency) != 3 or not currency.isalpha():
+            return jsonify(error="A valid currency is required."), 400
 
-        if spec.get("group") == "team":
-            # A licence attaches to a roster that already exists, and only
-            # ever to one the buyer owns.
-            try:
-                team = db.session.get(Team, int(request.form.get("team_id") or 0))
-            except (TypeError, ValueError):
-                team = None
-            if team is None or team.owner_id != user.id:
-                flash("Pick a team you own.", "error")
-                return redirect(url_for("billing.pricing"))
-            meta["team_id"] = str(team.id)
+    if amount < 100:
+        return jsonify(error="Amount must be at least 100."), 400
 
-    elif service.is_pro(user):
-        flash("You are already subscribed", "error")
-        return redirect(url_for("billing.pricing"))
+    if not razorpay_is_configured():
+        return jsonify(error="Payments are not switched on yet."), 401
 
-    success = url_for("billing.success", _external=True) + "?checkout_id={CHECKOUT_ID}"
+    receipt = str(data.get("receipt") or
+                  "piko-%s-%s" % (user.id, int(time.time())))[:40]
     try:
-        url = create_checkout(pid, user, success, metadata=meta, seats=seats)
-    except BillingError as exc:
-        current_app.logger.warning("checkout failed for user %s: %s", user.id, exc)
-        flash("Could not start the checkout. Try again in a moment.", "error")
-        return redirect(url_for("billing.pricing"))
+        order = razorpay_create(amount, currency, receipt)
+    except RazorpayNotConfigured:
+        return jsonify(error="Payments are not switched on yet."), 401
+    except RAZORPAY_ERRORS as exc:
+        current_app.logger.warning("razorpay order failed for user %s: %s",
+                                   user.id, exc)
+        message = "Could not start the payment. Please try again."
+        if "401" in str(exc):
+            status = 401
+        elif isinstance(exc, BadRequestError):
+            status = 400
+        else:
+            status = 500
+        return jsonify(error=message), status
 
-    return redirect(url, code=303)
+    return jsonify(order_id=order.get("id"),
+                   amount=int(order.get("amount") or amount),
+                   currency=order.get("currency") or currency,
+                   key_id=razorpay_key_id())
+
+
+@billing_bp.route("/api/verify-payment", methods=["POST"])
+def razorpay_verify_payment():
+    user = current_user()
+    if user is None:
+        return jsonify(error="Please sign in to continue."), 401
+
+    data = request.get_json(silent=True) or {}
+    order_id = data.get("razorpay_order_id") or data.get("order_id")
+    payment_id = data.get("razorpay_payment_id") or data.get("payment_id")
+    signature = data.get("razorpay_signature") or data.get("signature")
+    if not order_id or not payment_id or not signature:
+        return jsonify(success=False, error="Missing payment details."), 400
+
+    # A signature proves Razorpay processed this payment for this order, but
+    # not what the plan should cost - the amount checks below are what stop
+    # a cheap generic order from being redeemed for a year of Pro.
+    plan_key = data.get("plan")
+    spec = PLANS.get(plan_key or "") or {}
+    if not spec.get("price_minor"):
+        return jsonify(success=False, error="Unknown plan."), 400
+    if spec.get("requires") == "student" and not is_verified_student(user):
+        return (jsonify(success=False,
+                        error="Verify your academic email before taking "
+                              "the student price."), 400)
+
+    try:
+        matched = verify_signature(order_id, payment_id, signature)
+    except RazorpayNotConfigured:
+        return (jsonify(success=False,
+                        error="Payments are not switched on yet."), 401)
+
+    if not matched:
+        return (jsonify(success=False,
+                        error="Payment signature verification failed."), 400)
+
+    try:
+        order = razorpay_fetch_order(order_id)
+        payment = razorpay_fetch_payment(payment_id)
+    except RazorpayNotConfigured:
+        return (jsonify(success=False,
+                        error="Payments are not switched on yet."), 401)
+    except RAZORPAY_ERRORS as exc:
+        current_app.logger.warning(
+            "razorpay confirmation failed for user %s: %s", user.id, exc)
+        return (jsonify(success=False,
+                        error="Could not confirm this payment with "
+                              "Razorpay."), 400)
+
+    expected = int(spec["price_minor"])
+    currency = (spec.get("currency") or "USD").upper()
+    if int(order.get("amount") or -1) != expected \
+            or str(order.get("currency") or "").upper() != currency \
+            or str(payment.get("order_id") or "") != str(order_id) \
+            or int(payment.get("amount") or -1) != expected \
+            or payment.get("status") != "captured":
+        return (jsonify(success=False,
+                        error="Payment could not be confirmed for this "
+                              "plan."), 400)
+
+    row = service.grant_razorpay(user, plan_key, payment_id, order_id,
+                                 expected, currency)
+    return jsonify(success=True, verified=True, plan=plan_key,
+                   order_id=order_id, payment_id=payment_id,
+                   pro_until=(row.current_period_end.isoformat()
+                              if row is not None
+                              and row.current_period_end else None))
+
 
 @billing_bp.route("/billing/success")
 @login_required
 def success():
     state = service.subscription_state(current_user())
     return render_template("billing/success.html", state=state)
-
-@billing_bp.route("/billing/portal", methods=["POST"])
-@login_required
-def portal():
-    user = current_user() 
-    try:
-        url = create_portal_session(
-            user, return_url=url_for("profile.settings", _external=True))
-    except BillingError as exc:
-        current_app.logger.warning("portal failed for user %s: %s", user.id, exc)
-        flash("Could not open the billing portal. Try again in a moment.", "error")
-        return redirect(url_for("profile.settings"))
-    return redirect(url, code=303)
-
-
-@billing_bp.route("/webhooks/polar", methods=["POST"])
-@exempt                       # Polar has no session and no CSRF token
-def polar_webhook():
-    secret = os.environ.get("POLAR_WEBHOOK_SECRET") or ""
-    try:
-        # request.data, not request.json: the signature covers the exact bytes,
-        # and re-serialising the parsed JSON changes whitespace and key order.
-        event_id = verify(request.data, request.headers, secret)
-    except WebhookError as exc:
-        current_app.logger.warning("polar webhook rejected: %s", exc)
-        return "", 403
-
-    try:
-        event = json.loads(request.data.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
-        return "", 400
-
-    event_type = event.get("type") or ""
-    if service.already_seen(event_id, event_type):
-        return "", 202                       # a retry of something we handled
-
-    try:
-        outcome = service.handle(event, event_at=_utcnow())
-        current_app.logger.info("polar webhook %s: %s", event_id, outcome)
-    except Exception:
-        # The delivery is already logged as seen, so a 500 would have Polar
-        # retry into the dedupe check for ever. Record it and investigate.
-        current_app.logger.exception("polar webhook %s failed", event_id)
-
-    return "", 202
