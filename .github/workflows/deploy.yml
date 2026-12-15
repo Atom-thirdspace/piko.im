@@ -11,23 +11,37 @@ jobs:
 
     steps:
       - name: Deploy to EC2
-        uses: appleboy/ssh-action@v1.2.2
-        with:
-          host: 100.50.175.97
-          username: ubuntu
-          fingerprint: SHA256:/fpVSclR7xH8ARWofQpIqbDKNQuYoMYeWl3s2XKaJTs
-          key: ${{ secrets.EC2_SSH_KEY }}
-          passphrase: ${{ secrets.EC2_SSH_PASSPHRASE }}
-          script: |
-            set -eu
-            cd /home/ubuntu/piko.im
-            exec 9>.git/piko-deploy.lock
-            flock -w 60 9
-            test "$(git branch --show-current)" = main
-            test -z "$(git status --porcelain)"
-            git pull --ff-only https://github.com/piko-im/piko.im main
-            sudo -n systemctl restart piko.service
-            curl --fail --silent --show-error --max-time 5 --retry 5 --retry-connrefused --retry-delay 1 --resolve piko.im:443:127.0.0.1 https://piko.im/healthz
-            if [ "$(systemctl show -p LoadState --value piko-judge.service)" = loaded ]; then
-              sudo -n systemctl restart piko-judge.service
-            fi
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_SSH_PASSPHRASE: ${{ secrets.EC2_SSH_PASSPHRASE }}
+        run: |
+          set -eu
+          umask 077
+          temp=$(mktemp -d)
+          trap 'rm -rf -- "$temp"' EXIT
+          printf '%s\n' "$EC2_SSH_KEY" > "$temp/key"
+          unset EC2_SSH_KEY
+          printf '%s\n' '100.50.175.97 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGkxu7Q6ttSiD1utG+3odmVW/Yu54QWE+1JD/PnzqXuC' > "$temp/known_hosts"
+          cat > "$temp/askpass" <<'ASKPASS'
+          #!/bin/sh
+          printf '%s\n' "$EC2_SSH_PASSPHRASE"
+          ASKPASS
+          chmod 700 "$temp/askpass"
+          export SSH_ASKPASS="$temp/askpass" SSH_ASKPASS_REQUIRE=force
+          ssh -T -i "$temp/key" -o IdentitiesOnly=yes -o ConnectTimeout=15 \
+            -o HostKeyAlgorithms=ssh-ed25519 -o StrictHostKeyChecking=yes \
+            -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no \
+            -o UserKnownHostsFile="$temp/known_hosts" ubuntu@100.50.175.97 'bash -s' <<'DEPLOY'
+          set -eu
+          cd /home/ubuntu/piko.im
+          exec 9>.git/piko-deploy.lock
+          flock -w 60 9
+          test "$(git branch --show-current)" = main
+          test -z "$(git status --porcelain)"
+          git pull --ff-only https://github.com/piko-im/piko.im main
+          sudo -n systemctl restart piko.service
+          curl --fail --silent --show-error --max-time 5 --retry 5 --retry-connrefused --retry-delay 1 --resolve piko.im:443:127.0.0.1 https://piko.im/healthz
+          if [ "$(systemctl show -p LoadState --value piko-judge.service)" = loaded ]; then
+            sudo -n systemctl restart piko-judge.service
+          fi
+          DEPLOY
