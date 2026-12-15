@@ -18,7 +18,7 @@ body{
 
 #passkey-btn {
     flex-basis: 100%;
-    width: 160;
+    width: 16rem;
 }
 
 .auth {
@@ -27,26 +27,58 @@ body{
     left: 50%;
     transform: translateY(-50%) translateX(-50%);
     margin-top: 0;
+    /* Above every leaf (max z-index 20 below) so a leaf that happens to
+       overlap the form at narrow widths never covers inputs/links. */
+    z-index: 30;
 }
 
 h1 {
     margin: 0 0 1.2rem 0;
     padding: 0;
-    width: max-content;
+    width: 100%;
+    text-align: center;
     white-space: nowrap;
     transform: translateY(-25%);
     color: var(--sign-brand);
+}
+
+/* The nowrap title is wider than a phone viewport; let it wrap instead
+   of clipping off the right edge. */
+@media (max-width: 30rem) {
+    h1 {
+        width: auto;
+        white-space: normal;
+        font-size: 1.55rem;
+    }
 }
 
 .bold {
     border: 2px solid var(--sign-brand);
 }
 
-.signup-button {
-    width: 12rem;
+.auth-form .signup-button {
+    width: 100%;
     display: block;
-    margin: 1.2rem auto 0 !important;
+    margin: 1.2rem 0 0;
     padding: 0.6rem 1.5rem;
+    transition: background-color .15s ease, transform .1s ease;
+}
+
+/* These need the extra class + pseudo-class to outrank the global
+   `button:hover` / `button:active` rules in style.css, which otherwise
+   either lose to `.auth-form button` (dead hover) or paint the button
+   with --brand-press. */
+.auth-form button.signup-button:hover {
+    background-color: color-mix(in srgb, var(--sign-field) 72%, var(--sign-brand));
+}
+
+.auth-form button.signup-button:active {
+    transform: scale(.98);
+}
+
+.auth-form button.signup-button:focus-visible {
+    outline: 2px solid var(--sign-brand);
+    outline-offset: 2px;
 }
 
 .oauth-btn img {
@@ -76,8 +108,7 @@ h1 {
 
 form {
     width: 70%;
-    left: 50%;
-    transform: translateX(18%);
+    margin-inline: auto;
 }
 
 .auth-form input,
@@ -142,12 +173,19 @@ label{
 
 
     
+/* The right-hand pile (#l1-–#l14) used to sit at negative z-index while
+   the left pile (#l15-–#l28) is positive. With a negative z-index the
+   leaves paint/hit-test below <body>'s own box, so BODY wins the hit
+   test (elementsFromPoint at a leaf's centre returns BODY first) and
+   the :hover transforms below never fire. Positive values preserving
+   the original front-to-back order fix the hover; .auth (z-index 30)
+   still sits above them all. */
 #l1{
     width: 15rem;
     position: absolute;
     left: 61rem;
     top: 36rem;
-    z-index: -2;
+    z-index: 14;
     transition: 0.2s;
 }
 
@@ -156,7 +194,7 @@ label{
     position: absolute;
     left: 61rem;
     top: 32rem;
-    z-index: -3;
+    z-index: 13;
     transition: 0.2s;
 
     transform: rotate(-10deg);
@@ -167,7 +205,7 @@ label{
     position: absolute;
     left: 63rem;
     top: 28rem;
-    z-index: -4;
+    z-index: 12;
     transition: 0.2s;
 
     transform: rotate(-20deg);
@@ -178,7 +216,7 @@ label{
     position: absolute;
     left: 60rem;
     top: 26rem;
-    z-index: -5;
+    z-index: 11;
     transition: 0.2s;
 
     transform: rotate(-30deg);
@@ -189,7 +227,7 @@ label{
     position: absolute;
     left: 67rem;
     top: 21rem;
-    z-index: -11;
+    z-index: 5;
     transition: 0.2s;
 
     transform: rotate(-20deg);
@@ -200,7 +238,7 @@ label{
     position: absolute;
     left: 71rem;
     top: 24rem;
-    z-index: -10;
+    z-index: 6;
     transition: 0.2s;
 
     transform: rotate(-10deg);
@@ -211,7 +249,7 @@ label{
     position: absolute;
     left: 70rem;
     top: 28rem;
-    z-index: -9;
+    z-index: 7;
     transition: 0.2s;
 }
 
@@ -220,7 +258,7 @@ label{
     position: absolute;
     left: 71rem;
     top: 31rem;
-    z-index: -8;
+    z-index: 8;
     transition: 0.2s;
 
     transform: rotate(10deg);
@@ -231,7 +269,7 @@ label{
     position: absolute;
     left: 69rem;
     top: 35rem;
-    z-index: -7;
+    z-index: 9;
     transition: 0.2s;
 
     transform: rotate(20deg);
@@ -242,7 +280,7 @@ label{
     position: absolute;
     left: 70rem;
     top: 38rem;
-    z-index: -6;
+    z-index: 10;
     transition: 0.2s;
 
     transform: rotate(30deg);
@@ -253,7 +291,7 @@ label{
     position: absolute;
     left: 75rem;
     top: 28rem;
-    z-index: -15;
+    z-index: 1;
     transition: 0.2s;
 
     transform: rotate(10deg);
@@ -264,7 +302,7 @@ label{
     position: absolute;
     left: 78rem;
     top: 32rem;
-    z-index: -13;
+    z-index: 3;
     transition: 0.2s;
 
     transform: rotate(20deg);
@@ -275,7 +313,7 @@ label{
     position: absolute;
     left: 76rem;
     top: 35rem;
-    z-index: -13;
+    z-index: 3;
     transition: 0.2s;
 
     transform: rotate(30deg);
@@ -286,7 +324,7 @@ label{
     position: absolute;
     left: 76rem;
     top: 39rem;
-    z-index: -12;
+    z-index: 4;
     transition: 0.2s;
 
     transform: rotate(40deg);

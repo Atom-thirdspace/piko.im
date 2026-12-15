@@ -27,9 +27,53 @@ body{
     width: 60px;
 }
 
+/* `.oauth-btn{display:block}` (style.css) beats the UA `[hidden]` rule,
+   so without this the button shows even where WebAuthn is unsupported
+   and clicking it can only fail. */
+#passkey-btn[hidden] {
+    display: none;
+}
+
+/* The passkey control is intentionally just text, not a button: no
+   background, no border, no box — only a colour change on hover. (It
+   carries the `.oauth-btn` class, whose transparent background/border
+   below suits the icon links; the ID rules here additionally outrank
+   the global `button:hover` in style.css, which otherwise flashes a
+   solid --brand-press background behind the text.) */
 #passkey-btn {
-    flex-basis: 100%;
-    width: 160;
+    flex: 0 1 auto;
+    /* `.providers .oauth-btn { width: 60px }` would otherwise squeeze
+       the text into a narrow wrapping column. */
+    width: auto;
+    white-space: nowrap;
+    margin-top: 1rem;
+    padding: .25rem .5rem;
+    background-color: transparent;
+    border: none;
+    color: var(--sign-ink);
+    font: inherit;
+    cursor: pointer;
+    transition: color .15s ease;
+}
+
+#passkey-btn:hover:not(:disabled) {
+    background-color: transparent;
+    color: var(--sign-brand);
+}
+
+#passkey-btn:active:not(:disabled) {
+    background-color: transparent;
+    color: var(--brand-press);
+}
+
+#passkey-btn:focus-visible {
+    outline: 2px solid var(--sign-brand);
+    outline-offset: 2px;
+}
+
+#passkey-btn:disabled {
+    opacity: .6;
+    cursor: wait;
 }
 
 .auth {
@@ -122,7 +166,22 @@ label{
 
 #sub {
     font-size: 1.1rem;
+    transition: background-color .15s ease, transform .1s ease;
+}
 
+/* Same dead-hover cascade as the signup button: outrank
+   `.auth-form button` + the global `button:hover` from style.css. */
+#sub:hover {
+    background-color: color-mix(in srgb, var(--sign-field) 72%, var(--sign-brand));
+}
+
+#sub:active {
+    transform: scale(.98);
+}
+
+#sub:focus-visible {
+    outline: 2px solid var(--sign-brand);
+    outline-offset: 2px;
 }
 
 /* The divider and the passkey button also sit on the sign. */
