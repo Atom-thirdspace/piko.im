@@ -199,11 +199,17 @@
       button.disabled = true;
       show("Opening Razorpay checkout...");
       try {
+        // Detect if the user appears to be Indian via browser locale/country
+        const userCountry = (navigator.languages && navigator.languages[0] && navigator.languages[0].startsWith("en-IN"))
+                        || (navigator.country && navigator.country === "IN")
+                        || "US";
+        const country = userCountry;  // "IN" or "US"
+
         const orderResponse = await fetch("{{ url_for('billing.razorpay_create_order') }}", {
           method: "POST",
           headers: { "Content-Type": "application/json",
                      "X-CSRF-Token": razorpayCsrfToken },
-          body: JSON.stringify({ plan: button.dataset.plan })
+          body: JSON.stringify({ plan: button.dataset.plan, country })
         });
         const order = await orderResponse.json();
         if (!orderResponse.ok) {

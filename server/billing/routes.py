@@ -18,6 +18,21 @@ billing_bp = Blueprint("billing", __name__)
 
 RAZORPAY_ERRORS = (BadRequestError, GatewayError, ServerError)
 
+INR_MAP = {
+    "monthly": 50000,   # ₹500
+    "yearly": 400000,   # ₹4,000
+    "student": 200000,  # ₹2,000
+}
+
+
+def _expected_amount(plan_key, currency):
+    """Return the expected amount in the subunit of the given currency."""
+    if currency.upper() == "INR":
+        return INR_MAP.get(plan_key, 0)
+    # USD and other currencies use the plan's price_minor (dollars * 100)
+    spec = PLANS.get(plan_key or "") or {}
+    return int(spec.get("price_minor") or 0)
+
 
 def pro_required(view):
     @wraps(view)
@@ -52,6 +67,12 @@ def tell_boss():
     return render_template("billing/tell-boss.html")
 
 
+INR_MAP = {
+    "monthly": 50000,   # ₹500
+    "yearly": 400000,   # ₹4,000
+    "student": 200000,  # ₹2,000
+}
+
 @billing_bp.route("/api/create-order", methods=["POST"])
 def razorpay_create_order():
     user = current_user()
@@ -60,6 +81,9 @@ def razorpay_create_order():
 
     data = request.get_json(silent=True) or {}
     plan_key = data.get("plan")
+    country = (data.get("country") or "US").upper()
+    is_indian = country == "IN"
+
     if plan_key:
         spec = PLANS.get(plan_key) or {}
         if not spec.get("price_minor"):
@@ -72,6 +96,13 @@ def razorpay_create_order():
                                    "taking the student price."), 400)
         amount = int(spec["price_minor"])
         currency = (spec.get("currency") or "USD").upper()
+        # If the user is Indian, switch to INR with appropriate paise amount.
+        if is_indian:
+            inr_amount = INR_MAP.get(plan_key)
+            if inr_amount is None:
+                return jsonify(error="INR not configured for this plan."), 400
+            amount = inr_amount
+            currency = "INR"
     else:
         try:
             amount = int(data.get("amount"))
@@ -80,6 +111,8 @@ def razorpay_create_order():
         currency = str(data.get("currency") or "INR").upper()
         if len(currency) != 3 or not currency.isalpha():
             return jsonify(error="A valid currency is required."), 400
+        if is_indian and currency != "INR":
+            return jsonify(error="Indian users must pay in INR."), 400
 
     if amount < 100:
         return jsonify(error="Amount must be at least 100."), 400
@@ -159,10 +192,9 @@ def razorpay_verify_payment():
                         error="Could not confirm this payment with "
                               "Razorpay."), 400)
 
-    expected = int(spec["price_minor"])
-    currency = (spec.get("currency") or "USD").upper()
+    expected = _expected_amount(plan_key, currency)
     if int(order.get("amount") or -1) != expected \
-            or str(order.get("currency") or "").upper() != currency \
+            or str(order.get("currency") or "").upper() != currency.upper() \
             or str(payment.get("order_id") or "") != str(order_id) \
             or int(payment.get("amount") or -1) != expected \
             or payment.get("status") != "captured":
